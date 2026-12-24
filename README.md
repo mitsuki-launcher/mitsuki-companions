@@ -5,6 +5,7 @@ small programs that [Omikuji](https://github.com/omikuji-launcher/omikuji) runs 
 | | |
 |---|---|
 | `stovepipe` | signs in to STOVE and starts its games without the STOVE client |
+| `sailpipe` | signs in to Level Infinite and starts NIKKE without its launcher |
 | `shmwrap` | starts a program with a named shared memory block (Silver Palace) |
 | [`hsrfps`](companions/Others/hsrfps/README.md) | sets Honkai: Star Rail's frame cap to 120 |
 | [`stepministrator`](companions/Others/stepministrator/README.md) | starts Arknights: Endfield without its launcher |

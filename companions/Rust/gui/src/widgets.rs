@@ -1,4 +1,6 @@
-use eframe::egui::{Button, Image, Label, RichText, TextureHandle, Ui, vec2};
+use eframe::egui::{
+    Align2, Button, Image, Key, Label, RichText, TextEdit, TextureHandle, Ui, vec2,
+};
 
 use crate::theme;
 
@@ -17,6 +19,17 @@ pub fn headline(ui: &mut Ui, text: &str) {
 
 pub fn paragraph(ui: &mut Ui, text: RichText) {
     ui.add(Label::new(text).wrap());
+}
+
+pub fn text_field(ui: &mut Ui, value: &mut String) -> bool {
+    let size = vec2(ui.available_width(), theme::CONTROL_HEIGHT);
+    let field = TextEdit::singleline(value).align(Align2::CENTER_CENTER);
+    let response = ui.add_sized(size, field);
+    let submitted = response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
+    if ui.memory(|memory| memory.focused().is_none()) {
+        response.request_focus();
+    }
+    submitted
 }
 
 pub fn qr_code(ui: &mut Ui, code: &TextureHandle) {

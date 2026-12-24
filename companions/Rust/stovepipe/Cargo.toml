@@ -9,13 +9,14 @@ aes = "0.8"
 anyhow = { workspace = true }
 base64 = "0.22"
 cbc = { version = "0.1", features = ["alloc"] }
-gui = { path = "../gui" }
+gui = { workspace = true }
 hex = "0.4"
-lexopt = "0.3"
+lexopt = { workspace = true }
 rand_core = { version = "0.6", features = ["getrandom"] }
 rsa = "0.9"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde = { workspace = true }
+serde_json = { workspace = true }
 ureq = { version = "3", features = ["json"] }
-uuid = { version = "1", features = ["v4"] }
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+uuid = { workspace = true }
+win = { workspace = true }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

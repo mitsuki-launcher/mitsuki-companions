@@ -4,11 +4,9 @@ use std::env;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::thread;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use gui::Prompt;
 use lexopt::{Arg, Parser, ValueExt};
 use serde_json::Value;
@@ -16,8 +14,8 @@ use serde_json::Value;
 use stovepipe::api::Api;
 use stovepipe::handshake::{self, Event};
 use stovepipe::login::{Login, Method};
-use stovepipe::pipe::Listener;
 use stovepipe::vault::Vault;
+use win::pipe::Listener;
 
 const PIPE: &str = r"\\.\pipe\15BADE76-0E87-422B-A75B-B2049FE5F5F5";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(300);
@@ -101,24 +99,15 @@ fn main() -> Result<()> {
 }
 
 fn serve(listener: Listener, info: Value) -> Result<()> {
-    let (connected, on_connect) = mpsc::channel();
-    let server = thread::spawn(move || -> Result<()> {
-        let mut pipe = listener.accept()?;
-        connected.send(())?;
-        while let Some(event) = handshake::answer(&mut pipe, &info)? {
-            match event {
-                Event::Connected => println!("the game has its session"),
-                Event::Heartbeat => println!("heartbeat"),
-                Event::Unknown(id) => println!("unknown frame {id}"),
-            }
+    let mut pipe = listener
+        .accept_within(CONNECT_TIMEOUT)
+        .context("the game never opened the pipe")?;
+    while let Some(event) = handshake::answer(&mut pipe, &info)? {
+        match event {
+            Event::Connected => println!("the game has its session"),
+            Event::Heartbeat => println!("heartbeat"),
+            Event::Unknown(id) => println!("unknown frame {id}"),
         }
-        Ok(())
-    });
-    if let Err(RecvTimeoutError::Timeout) = on_connect.recv_timeout(CONNECT_TIMEOUT) {
-        bail!("the game never opened the pipe");
     }
-    match server.join() {
-        Ok(result) => result,
-        Err(_) => bail!("the pipe thread panicked"),
-    }
+    Ok(())
 }

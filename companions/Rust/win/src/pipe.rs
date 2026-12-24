@@ -2,6 +2,9 @@ use std::fs::File;
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::ptr;
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
@@ -45,5 +48,13 @@ impl Listener {
             }
         }
         Ok(self.0)
+    }
+
+    pub fn accept_within(self, timeout: Duration) -> io::Result<File> {
+        let (accepted, on_accept) = mpsc::channel();
+        thread::spawn(move || accepted.send(self.accept()));
+        on_accept
+            .recv_timeout(timeout)
+            .unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into()))
     }
 }

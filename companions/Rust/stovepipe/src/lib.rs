@@ -3,8 +3,6 @@ pub mod browser;
 pub mod frame;
 pub mod handshake;
 pub mod login;
-pub mod pipe;
 pub mod provider;
 pub mod region;
 pub mod vault;
-mod wide;

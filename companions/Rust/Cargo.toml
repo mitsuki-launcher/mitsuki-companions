@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["gui", "shmwrap", "stovepipe"]
+members = ["gui", "sailpipe", "shmwrap", "stovepipe", "win"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,12 @@ edition = "2024"
 
 [workspace.dependencies]
 anyhow = "1"
+gui = { path = "gui" }
+lexopt = "0.3"
+win = { path = "win" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
 windows-sys = "0.59"
 
 [profile.release]

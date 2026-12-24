@@ -8,14 +8,25 @@ use crate::qr;
 
 pub(crate) enum Message {
     Busy(String),
-    Ask { text: String, action: String },
-    Scan { text: String, code: TextureHandle },
+    Ask {
+        text: String,
+        action: String,
+    },
+    Enter {
+        text: String,
+        action: String,
+        value: String,
+    },
+    Scan {
+        text: String,
+        code: TextureHandle,
+    },
 }
 
 pub struct Prompt {
     pub(crate) ctx: Context,
     pub(crate) messages: Sender<Message>,
-    pub(crate) clicks: Receiver<()>,
+    pub(crate) answers: Receiver<String>,
 }
 
 impl Prompt {
@@ -24,12 +35,19 @@ impl Prompt {
     }
 
     pub fn ask(&self, text: impl Into<String>, action: impl Into<String>) -> Result<()> {
-        while self.clicks.try_recv().is_ok() {}
-        self.show(Message::Ask {
+        self.answer(Message::Ask {
             text: text.into(),
             action: action.into(),
         })?;
-        self.clicks.recv().map_err(|_| cancelled())
+        Ok(())
+    }
+
+    pub fn enter(&self, text: impl Into<String>, action: impl Into<String>) -> Result<String> {
+        self.answer(Message::Enter {
+            text: text.into(),
+            action: action.into(),
+            value: String::new(),
+        })
     }
 
     pub fn scan(&self, text: impl Into<String>, link: &str) -> Result<()> {
@@ -40,10 +58,16 @@ impl Prompt {
     }
 
     pub fn pause(&self, time: Duration) -> Result<()> {
-        match self.clicks.recv_timeout(time) {
+        match self.answers.recv_timeout(time) {
             Err(RecvTimeoutError::Disconnected) => bail!(cancelled()),
             _ => Ok(()),
         }
+    }
+
+    fn answer(&self, question: Message) -> Result<String> {
+        while self.answers.try_recv().is_ok() {}
+        self.show(question)?;
+        self.answers.recv().map_err(|_| cancelled())
     }
 
     fn show(&self, message: Message) -> Result<()> {

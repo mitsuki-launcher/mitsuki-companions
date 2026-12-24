@@ -2,10 +2,9 @@ use std::io;
 use std::ptr;
 
 use anyhow::{Result, ensure};
+use win::wide;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-
-use crate::wide::wide;
 
 const SHELL_EXECUTE_ERRORS: isize = 32;
 

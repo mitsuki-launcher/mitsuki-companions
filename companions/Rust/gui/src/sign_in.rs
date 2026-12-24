@@ -57,7 +57,7 @@ where
 
 struct Attempt<T> {
     messages: Receiver<Message>,
-    clicks: Sender<()>,
+    answers: Sender<String>,
     result: Receiver<Result<T>>,
     current: Message,
 }
@@ -128,7 +128,7 @@ where
     T: Send + 'static,
 {
     fn screen(&mut self, ui: &mut Ui) {
-        let next = match &self.screen {
+        let next = match &mut self.screen {
             Screen::Choose { error } => choose(ui, self.methods, error.as_deref())
                 .map(|method| Screen::Working(self.start(ui.ctx(), method))),
             Screen::Working(attempt) => {
@@ -142,12 +142,12 @@ where
 
     fn start(&self, ctx: &Context, method: M) -> Attempt<T> {
         let (messages, on_message) = mpsc::channel();
-        let (clicks, on_click) = mpsc::channel();
+        let (answers, on_answer) = mpsc::channel();
         let (result, on_result) = mpsc::channel();
         let prompt = Prompt {
             ctx: ctx.clone(),
             messages,
-            clicks: on_click,
+            answers: on_answer,
         };
         let work = self.work.clone();
         thread::spawn(move || {
@@ -156,7 +156,7 @@ where
         });
         Attempt {
             messages: on_message,
-            clicks,
+            answers,
             result: on_result,
             current: Message::Busy(String::new()),
         }
@@ -181,23 +181,36 @@ fn choose<M: Copy + Display>(ui: &mut Ui, methods: &[M], error: Option<&str>) ->
     chosen
 }
 
-fn working<T>(ui: &mut Ui, attempt: &Attempt<T>) -> bool {
-    match &attempt.current {
+fn working<T>(ui: &mut Ui, attempt: &mut Attempt<T>) -> bool {
+    match &mut attempt.current {
         Message::Busy(text) => {
             ui.spinner();
-            widgets::paragraph(ui, text.into());
+            widgets::paragraph(ui, text.as_str().into());
             ui.add_space(theme::SPACE_LG);
         }
         Message::Ask { text, action } => {
-            widgets::paragraph(ui, text.into());
+            widgets::paragraph(ui, text.as_str().into());
             ui.add_space(theme::SPACE_LG);
             if widgets::primary_button(ui, action) {
-                let _ = attempt.clicks.send(());
+                let _ = attempt.answers.send(String::new());
+            }
+        }
+        Message::Enter {
+            text,
+            action,
+            value,
+        } => {
+            widgets::paragraph(ui, text.as_str().into());
+            ui.add_space(theme::SPACE_LG);
+            let submitted = widgets::text_field(ui, value);
+            let clicked = widgets::primary_button(ui, action);
+            if (submitted || clicked) && !value.trim().is_empty() {
+                let _ = attempt.answers.send(value.trim().to_string());
             }
         }
         Message::Scan { text, code } => {
             widgets::qr_code(ui, code);
-            widgets::paragraph(ui, text.into());
+            widgets::paragraph(ui, text.as_str().into());
             ui.add_space(theme::SPACE_LG);
         }
     }
