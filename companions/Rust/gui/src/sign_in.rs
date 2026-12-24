@@ -5,12 +5,13 @@ use std::thread;
 
 use anyhow::{Result, anyhow};
 use eframe::egui::{CentralPanel, Context, Frame, RichText, Ui, ViewportBuilder, ViewportCommand};
-use eframe::{App, CreationContext, NativeOptions};
+use eframe::{App, CreationContext, NativeOptions, icon_data};
 
 use crate::prompt::{Message, Prompt};
 use crate::{theme, widgets};
 
 const WINDOW: [f32; 2] = [380.0, 380.0];
+const ICON: &[u8] = include_bytes!("../icon.png");
 const COLUMNS: usize = 2;
 
 type Work<M, T> = dyn Fn(M, &Prompt) -> Result<T> + Send + Sync;
@@ -26,6 +27,7 @@ where
 {
     let options = NativeOptions {
         viewport: ViewportBuilder::default()
+            .with_icon(icon_data::from_png_bytes(ICON)?)
             .with_inner_size(WINDOW)
             .with_resizable(false)
             .with_maximize_button(false),
