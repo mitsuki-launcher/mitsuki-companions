@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::provider::Provider;
 use crate::region::Region;
 
+const POLICY: &str = "https://api.onstove.com/ngds/v1.1/client/policy/total";
 const QR: &str = "https://api.onstove.com/auth-secure/v1.0/qr";
 const SOCIAL: &str = "https://api.onstove.com/sim";
 const SECURE: &str = "https://s-api.onstove.com";
@@ -161,19 +162,27 @@ pub struct Api {
 }
 
 impl Api {
-    pub fn new(region: Region, device: String) -> Self {
-        let agent = Agent::config_builder()
+    pub fn new(device: String, lang: &str) -> Result<Self> {
+        let agent: Agent = Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
             .http_status_as_error(false)
             .https_only(true)
             .build()
             .into();
-        Self {
+        let region = agent
+            .get(POLICY)
+            .query("type", "SC")
+            .query("policy_grp", "launcher")
+            .query("client_lang", lang)
+            .call()
+            .context("could not reach STOVE")?;
+        let region = Envelope::read(region)?.open()?;
+        Ok(Self {
             agent,
             region,
             device,
             transaction: Uuid::new_v4().to_string(),
-        }
+        })
     }
 
     pub fn social_login(&self, provider: Provider) -> Result<SocialLogin> {

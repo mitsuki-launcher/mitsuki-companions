@@ -17,16 +17,17 @@ use stovepipe::api::Api;
 use stovepipe::handshake::{self, Event};
 use stovepipe::login::{Login, Method};
 use stovepipe::pipe::Listener;
-use stovepipe::region::Region;
 use stovepipe::vault::Vault;
 
 const PIPE: &str = r"\\.\pipe\15BADE76-0E87-422B-A75B-B2049FE5F5F5";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(300);
-const USAGE: &str = "usage: stovepipe --game-id <id> --nation <IT> --timezone <Europe/Rome> [--lang <en>] [--workdir <folder>] <game exe> [game args...]";
+const ASK: &str = "STOVEPIPE_ASK";
+const USAGE: &str =
+    "usage: stovepipe --game-id <id> [--lang <en>] [--workdir <folder>] <game exe> [game args...]";
 
 struct Options {
     game_id: String,
-    region: Region,
+    lang: String,
     workdir: PathBuf,
     exe: PathBuf,
     args: Vec<OsString>,
@@ -35,15 +36,13 @@ struct Options {
 impl Options {
     fn parse() -> Result<Self> {
         let mut parser = Parser::from_env();
-        let (mut game_id, mut nation, mut timezone) = (None, None, None);
+        let mut game_id = None;
         let mut lang = "en".to_string();
         let mut workdir = env::current_dir()?;
         let mut exe = None;
         while let Some(arg) = parser.next()? {
             match arg {
                 Arg::Long("game-id") => game_id = Some(parser.value()?.string()?),
-                Arg::Long("nation") => nation = Some(parser.value()?.string()?),
-                Arg::Long("timezone") => timezone = Some(parser.value()?.string()?),
                 Arg::Long("lang") => lang = parser.value()?.string()?,
                 Arg::Long("workdir") => workdir = parser.value()?.into(),
                 Arg::Value(value) => {
@@ -55,7 +54,7 @@ impl Options {
         }
         Ok(Self {
             game_id: game_id.context(USAGE)?,
-            region: Region::new(nation.context(USAGE)?, timezone.context(USAGE)?, lang),
+            lang,
             workdir,
             exe: exe.context(USAGE)?,
             args: parser.raw_args()?.collect(),
@@ -67,14 +66,18 @@ fn main() -> Result<()> {
     let options = Options::parse()?;
     let vault = Vault::open()?;
     let login = Login {
-        api: Api::new(options.region, vault.device()?),
+        api: Api::new(vault.device()?, &options.lang)?,
         vault,
         game_id: options.game_id.clone(),
     };
-    let remembered = login.resume().unwrap_or_else(|e| {
-        eprintln!("could not reuse the last sign in: {e:#}");
+    let remembered = if env::var_os(ASK).is_some() {
         None
-    });
+    } else {
+        login.resume().unwrap_or_else(|e| {
+            eprintln!("could not reuse the last sign in: {e:#}");
+            None
+        })
+    };
     let info = match remembered {
         Some(info) => info,
         None => {
