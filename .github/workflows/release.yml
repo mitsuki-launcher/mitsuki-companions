@@ -33,6 +33,12 @@ jobs:
       - name: Build
         run: cargo build --release --workspace --locked
 
+      - name: Build the others
+        working-directory: companions/Others
+        run: for companion in */; do make -C "$companion"; done
+
       - uses: softprops/action-gh-release@v2
         with:
-          files: companions/Rust/target/x86_64-pc-windows-gnu/release/*.exe
+          files: |
+            companions/Rust/target/x86_64-pc-windows-gnu/release/*.exe
+            companions/Others/*/*.exe
