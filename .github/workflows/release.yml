@@ -1,0 +1,38 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: companions/Rust
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Add the windows target
+        run: |
+          rustup target add x86_64-pc-windows-gnu
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: companions/Rust
+
+      - name: Clippy
+        run: cargo clippy --release --workspace -- -D warnings
+
+      - name: Build
+        run: cargo build --release --workspace --locked
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: companions/Rust/target/x86_64-pc-windows-gnu/release/*.exe

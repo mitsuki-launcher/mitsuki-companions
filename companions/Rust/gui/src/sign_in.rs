@@ -1,0 +1,203 @@
+use std::fmt::Display;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+
+use anyhow::{Result, anyhow};
+use eframe::egui::{CentralPanel, Context, Frame, RichText, Ui, ViewportBuilder, ViewportCommand};
+use eframe::{App, CreationContext, NativeOptions};
+
+use crate::prompt::{Message, Prompt};
+use crate::{theme, widgets};
+
+const WINDOW: [f32; 2] = [380.0, 380.0];
+const COLUMNS: usize = 2;
+
+type Work<M, T> = dyn Fn(M, &Prompt) -> Result<T> + Send + Sync;
+
+pub fn sign_in<M, T>(
+    title: &str,
+    methods: &'static [M],
+    work: impl Fn(M, &Prompt) -> Result<T> + Send + Sync + 'static,
+) -> Result<Option<T>>
+where
+    M: Copy + Display + Send + Sync + 'static,
+    T: Send + 'static,
+{
+    let options = NativeOptions {
+        viewport: ViewportBuilder::default()
+            .with_inner_size(WINDOW)
+            .with_resizable(false)
+            .with_maximize_button(false),
+        centered: true,
+        ..Default::default()
+    };
+    let (outcome, signed_in) = mpsc::channel();
+    let title = title.to_string();
+    let create = {
+        let title = title.clone();
+        move |creation: &CreationContext| {
+            theme::apply(&creation.egui_ctx);
+            Ok(Box::new(Window {
+                title,
+                methods,
+                work: Arc::new(work),
+                screen: Screen::Choose { error: None },
+                content_height: 0.0,
+                outcome,
+            }) as Box<dyn App>)
+        }
+    };
+    eframe::run_native(&title, options, Box::new(create))
+        .map_err(|e| anyhow!("could not open the sign in window: {e}"))?;
+    Ok(signed_in.try_recv().ok())
+}
+
+struct Attempt<T> {
+    messages: Receiver<Message>,
+    clicks: Sender<()>,
+    result: Receiver<Result<T>>,
+    current: Message,
+}
+
+enum Screen<T> {
+    Choose { error: Option<String> },
+    Working(Attempt<T>),
+}
+
+struct Window<M: 'static, T> {
+    title: String,
+    methods: &'static [M],
+    work: Arc<Work<M, T>>,
+    screen: Screen<T>,
+    content_height: f32,
+    outcome: Sender<T>,
+}
+
+impl<M, T> App for Window<M, T>
+where
+    M: Copy + Display + Send + Sync + 'static,
+    T: Send + 'static,
+{
+    fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        let Screen::Working(attempt) = &mut self.screen else {
+            return;
+        };
+        if let Some(message) = attempt.messages.try_iter().last() {
+            attempt.current = message;
+        }
+        match attempt.result.try_recv() {
+            Ok(Ok(value)) => {
+                let _ = self.outcome.send(value);
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+            Ok(Err(e)) => {
+                self.screen = Screen::Choose {
+                    error: Some(e.root_cause().to_string()),
+                }
+            }
+            Err(_) => {}
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let frame = Frame::new()
+            .fill(theme::BACKGROUND)
+            .inner_margin(theme::SPACE_XL);
+        CentralPanel::default().frame(frame).show(ui, |ui| {
+            ui.add_space(((ui.available_height() - self.content_height) / 2.0).max(0.0));
+            let content = ui.vertical_centered(|ui| {
+                widgets::headline(ui, &self.title);
+                ui.add_space(theme::SPACE_LG);
+                self.screen(ui);
+            });
+            let height = content.response.rect.height();
+            if height != self.content_height {
+                self.content_height = height;
+                ui.ctx().request_repaint();
+            }
+        });
+    }
+}
+
+impl<M, T> Window<M, T>
+where
+    M: Copy + Display + Send + Sync + 'static,
+    T: Send + 'static,
+{
+    fn screen(&mut self, ui: &mut Ui) {
+        let next = match &self.screen {
+            Screen::Choose { error } => choose(ui, self.methods, error.as_deref())
+                .map(|method| Screen::Working(self.start(ui.ctx(), method))),
+            Screen::Working(attempt) => {
+                working(ui, attempt).then_some(Screen::Choose { error: None })
+            }
+        };
+        if let Some(next) = next {
+            self.screen = next;
+        }
+    }
+
+    fn start(&self, ctx: &Context, method: M) -> Attempt<T> {
+        let (messages, on_message) = mpsc::channel();
+        let (clicks, on_click) = mpsc::channel();
+        let (result, on_result) = mpsc::channel();
+        let prompt = Prompt {
+            ctx: ctx.clone(),
+            messages,
+            clicks: on_click,
+        };
+        let work = self.work.clone();
+        thread::spawn(move || {
+            let _ = result.send(work(method, &prompt));
+            prompt.ctx.request_repaint();
+        });
+        Attempt {
+            messages: on_message,
+            clicks,
+            result: on_result,
+            current: Message::Busy(String::new()),
+        }
+    }
+}
+
+fn choose<M: Copy + Display>(ui: &mut Ui, methods: &[M], error: Option<&str>) -> Option<M> {
+    let mut chosen = None;
+    for row in methods.chunks(COLUMNS) {
+        ui.columns(row.len(), |columns| {
+            for (column, method) in columns.iter_mut().zip(row) {
+                if widgets::button(column, &method.to_string()) {
+                    chosen = Some(*method);
+                }
+            }
+        });
+    }
+    if let Some(error) = error {
+        ui.add_space(theme::SPACE_SM);
+        widgets::paragraph(ui, RichText::new(error).color(theme::ERROR));
+    }
+    chosen
+}
+
+fn working<T>(ui: &mut Ui, attempt: &Attempt<T>) -> bool {
+    match &attempt.current {
+        Message::Busy(text) => {
+            ui.spinner();
+            widgets::paragraph(ui, text.into());
+            ui.add_space(theme::SPACE_LG);
+        }
+        Message::Ask { text, action } => {
+            widgets::paragraph(ui, text.into());
+            ui.add_space(theme::SPACE_LG);
+            if widgets::primary_button(ui, action) {
+                let _ = attempt.clicks.send(());
+            }
+        }
+        Message::Scan { text, code } => {
+            widgets::qr_code(ui, code);
+            widgets::paragraph(ui, text.into());
+            ui.add_space(theme::SPACE_LG);
+        }
+    }
+    widgets::button(ui, "Cancel")
+}
