@@ -4,13 +4,14 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
 use anyhow::{Result, anyhow};
-use eframe::egui::{CentralPanel, Context, Frame, RichText, Ui, ViewportBuilder, ViewportCommand};
+use eframe::egui::emath::easing::cubic_out;
+use eframe::egui::{CentralPanel, Context, Frame, Ui, ViewportBuilder, ViewportCommand};
 use eframe::{App, CreationContext, NativeOptions, icon_data};
 
 use crate::prompt::{Message, Prompt};
 use crate::{theme, widgets};
 
-const WINDOW: [f32; 2] = [380.0, 380.0];
+const WINDOW: [f32; 2] = [380.0, 420.0];
 const ICON: &[u8] = include_bytes!("../icon.png");
 const COLUMNS: usize = 2;
 
@@ -45,6 +46,7 @@ where
                 methods,
                 work: Arc::new(work),
                 screen: Screen::Choose { error: None },
+                changed_at: 0.0,
                 content_height: 0.0,
                 outcome,
             }) as Box<dyn App>)
@@ -72,6 +74,7 @@ struct Window<M: 'static, T> {
     methods: &'static [M],
     work: Arc<Work<M, T>>,
     screen: Screen<T>,
+    changed_at: f64,
     content_height: f32,
     outcome: Sender<T>,
 }
@@ -87,6 +90,7 @@ where
         };
         if let Some(message) = attempt.messages.try_iter().last() {
             attempt.current = message;
+            self.changed_at = now(ctx);
         }
         match attempt.result.try_recv() {
             Ok(Ok(value)) => {
@@ -96,7 +100,8 @@ where
             Ok(Err(e)) => {
                 self.screen = Screen::Choose {
                     error: Some(e.root_cause().to_string()),
-                }
+                };
+                self.changed_at = now(ctx);
             }
             Err(_) => {}
         }
@@ -110,7 +115,8 @@ where
             ui.add_space(((ui.available_height() - self.content_height) / 2.0).max(0.0));
             let content = ui.vertical_centered(|ui| {
                 widgets::headline(ui, &self.title);
-                ui.add_space(theme::SPACE_LG);
+                ui.add_space(theme::SPACE_XL);
+                self.fade_in(ui);
                 self.screen(ui);
             });
             let height = content.response.rect.height();
@@ -137,6 +143,16 @@ where
         };
         if let Some(next) = next {
             self.screen = next;
+            self.changed_at = now(ui.ctx());
+        }
+    }
+
+    fn fade_in(&self, ui: &mut Ui) {
+        let elapsed = (now(ui.ctx()) - self.changed_at) as f32;
+        let progress = (elapsed / theme::SCREEN_FADE_TIME).min(1.0);
+        ui.set_opacity(cubic_out(progress));
+        if progress < 1.0 {
+            ui.ctx().request_repaint();
         }
     }
 
@@ -163,8 +179,17 @@ where
     }
 }
 
+fn now(ctx: &Context) -> f64 {
+    ctx.input(|input| input.time)
+}
+
 fn choose<M: Copy + Display>(ui: &mut Ui, methods: &[M], error: Option<&str>) -> Option<M> {
+    if let Some(error) = error {
+        widgets::error(ui, error);
+        ui.add_space(theme::SPACE_LG);
+    }
     let mut chosen = None;
+    ui.spacing_mut().item_spacing.y = theme::SPACE_MD;
     for row in methods.chunks(COLUMNS) {
         ui.columns(row.len(), |columns| {
             for (column, method) in columns.iter_mut().zip(row) {
@@ -174,43 +199,44 @@ fn choose<M: Copy + Display>(ui: &mut Ui, methods: &[M], error: Option<&str>) ->
             }
         });
     }
-    if let Some(error) = error {
-        ui.add_space(theme::SPACE_SM);
-        widgets::paragraph(ui, RichText::new(error).color(theme::ERROR));
-    }
     chosen
 }
 
 fn working<T>(ui: &mut Ui, attempt: &mut Attempt<T>) -> bool {
     match &mut attempt.current {
         Message::Busy(text) => {
-            ui.spinner();
-            widgets::paragraph(ui, text.as_str().into());
+            widgets::loading(ui);
             ui.add_space(theme::SPACE_LG);
+            widgets::paragraph(ui, text.as_str());
+            ui.add_space(theme::SPACE_XL);
         }
         Message::Ask { text, action } => {
-            widgets::paragraph(ui, text.as_str().into());
+            widgets::paragraph(ui, text.as_str());
             ui.add_space(theme::SPACE_LG);
             if widgets::primary_button(ui, action) {
                 let _ = attempt.answers.send(String::new());
             }
+            ui.add_space(theme::SPACE_MD);
         }
         Message::Enter {
             text,
             action,
             value,
         } => {
-            widgets::paragraph(ui, text.as_str().into());
+            widgets::paragraph(ui, text.as_str());
             ui.add_space(theme::SPACE_LG);
             let submitted = widgets::text_field(ui, value);
+            ui.add_space(theme::SPACE_LG);
             let clicked = widgets::primary_button(ui, action);
             if (submitted || clicked) && !value.trim().is_empty() {
                 let _ = attempt.answers.send(value.trim().to_string());
             }
+            ui.add_space(theme::SPACE_MD);
         }
         Message::Scan { text, code } => {
             widgets::qr_code(ui, code);
-            widgets::paragraph(ui, text.as_str().into());
+            ui.add_space(theme::SPACE_MD);
+            widgets::paragraph(ui, text.as_str());
             ui.add_space(theme::SPACE_LG);
         }
     }
