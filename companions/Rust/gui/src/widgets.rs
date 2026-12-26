@@ -5,7 +5,7 @@ use eframe::egui::{
     Stroke, StrokeKind, TextEdit, TextStyle, TextureHandle, Ui, Vec2, pos2, vec2,
 };
 
-use crate::theme;
+use crate::theme::{self, PALETTE};
 
 const DOTS: usize = 3;
 const DOT_RADIUS: f32 = 5.0;
@@ -15,11 +15,11 @@ const DOT_SPEED: f32 = 5.0;
 const DOT_DELAY: f32 = 0.7;
 
 pub fn button(ui: &mut Ui, text: &str) -> bool {
-    keycap(ui, text, theme::tint(theme::ACCENT, 0.15), theme::ACCENT)
+    keycap(ui, text, theme::tint(PALETTE.accent, 0.15), PALETTE.accent)
 }
 
 pub fn primary_button(ui: &mut Ui, text: &str) -> bool {
-    keycap(ui, text, theme::ACCENT, theme::ACCENT_TEXT)
+    keycap(ui, text, PALETTE.accent, PALETTE.accent_text)
 }
 
 pub fn headline(ui: &mut Ui, text: &str) {
@@ -32,11 +32,11 @@ pub fn paragraph(ui: &mut Ui, text: impl Into<RichText>) {
 
 pub fn error(ui: &mut Ui, text: &str) {
     Frame::new()
-        .fill(theme::tint(theme::ERROR, 0.14))
+        .fill(theme::tint(PALETTE.error, 0.14))
         .corner_radius(theme::RADIUS)
         .inner_margin(Margin::from(vec2(theme::SPACE_LG, theme::SPACE_MD)))
         .show(ui, |ui| {
-            paragraph(ui, RichText::new(text).color(theme::ERROR));
+            paragraph(ui, RichText::new(text).color(PALETTE.error));
         });
 }
 
@@ -54,12 +54,12 @@ pub fn text_field(ui: &mut Ui, value: &mut String) -> bool {
     painter.rect_filled(
         key_face(rect, 1.0),
         theme::RADIUS,
-        theme::tint(theme::TEXT, 0.03),
+        theme::tint(PALETTE.text, 0.03),
     );
     painter.rect_filled(
         face,
         theme::RADIUS,
-        theme::tint(theme::TEXT, 0.06 + 0.03 * focus),
+        theme::tint(PALETTE.text, 0.06 + 0.03 * focus),
     );
     outline(ui, face, focus);
 
@@ -98,7 +98,7 @@ pub fn loading(ui: &mut Ui) {
             rect.left() + DOT_RADIUS + index * DOT_STEP,
             rect.bottom() - DOT_RADIUS - hop * DOT_HOP,
         );
-        let color = theme::tint(theme::ACCENT, 0.45 + 0.55 * hop);
+        let color = theme::tint(PALETTE.accent, 0.45 + 0.55 * hop);
         ui.painter().circle_filled(center, DOT_RADIUS, color);
     }
     ui.ctx().request_repaint();
@@ -149,7 +149,7 @@ fn key_face(rect: Rect, press: f32) -> Rect {
 }
 
 fn outline(ui: &Ui, rect: Rect, opacity: f32) {
-    let stroke = Stroke::new(theme::OUTLINE, theme::ACCENT.gamma_multiply(opacity));
+    let stroke = Stroke::new(theme::OUTLINE, PALETTE.accent.gamma_multiply(opacity));
     ui.painter()
         .rect_stroke(rect, theme::RADIUS, stroke, StrokeKind::Inside);
 }

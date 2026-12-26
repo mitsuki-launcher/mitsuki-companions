@@ -9,7 +9,8 @@ use eframe::egui::{CentralPanel, Context, Frame, Ui, ViewportBuilder, ViewportCo
 use eframe::{App, CreationContext, NativeOptions, icon_data};
 
 use crate::prompt::{Message, Prompt};
-use crate::{theme, widgets};
+use crate::theme::{self, PALETTE};
+use crate::widgets;
 
 const WINDOW: [f32; 2] = [380.0, 420.0];
 const ICON: &[u8] = include_bytes!("../icon.png");
@@ -109,7 +110,7 @@ where
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let frame = Frame::new()
-            .fill(theme::BACKGROUND)
+            .fill(PALETTE.background)
             .inner_margin(theme::SPACE_XL);
         CentralPanel::default().frame(frame).show(ui, |ui| {
             ui.add_space(((ui.available_height() - self.content_height) / 2.0).max(0.0));
