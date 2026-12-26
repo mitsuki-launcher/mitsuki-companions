@@ -1,6 +1,6 @@
-# omikuji-companions
+# mitsuki-companions
 
-small programs that [Omikuji](https://github.com/omikuji-launcher/omikuji) runs together with some games
+small programs that [Mitsuki](https://github.com/mitsuki-launcher/mitsuki) runs together with some games
 
 | | |
 |---|---|
@@ -10,7 +10,7 @@ small programs that [Omikuji](https://github.com/omikuji-launcher/omikuji) runs 
 | [`hsrfps`](companions/Others/hsrfps/README.md) | sets Honkai: Star Rail's frame cap to 120 |
 | [`stepministrator`](companions/Others/stepministrator/README.md) | starts Arknights: Endfield without its launcher |
 
-Omikuji downloads them from the releases and picks them by file name so every release has all of them
+Mitsuki downloads them from the releases and picks them by file name so every release has all of them
 
 ## Building
 

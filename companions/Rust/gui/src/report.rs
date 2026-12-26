@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-const TOAST: &str = "omikuji:";
+const TOAST: &str = "mitsuki:";
 
 pub fn report(outcome: Result<Option<&str>>) -> Result<()> {
     match outcome {
