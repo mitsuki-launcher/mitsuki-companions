@@ -44,6 +44,14 @@ impl Vault {
         Ok(())
     }
 
+    pub fn forget(&self) -> Result<bool> {
+        match fs::remove_file(self.0.join("session")) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     fn read(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
         match fs::read(self.0.join(name)) {
             Ok(content) => Ok(Some(content)),

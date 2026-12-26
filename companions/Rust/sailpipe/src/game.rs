@@ -60,7 +60,7 @@ impl Game {
             let served = listener
                 .accept_within(CONNECT_TIMEOUT)
                 .context("the game never opened the pipe")
-                .and_then(|pipe| sail::serve(pipe, launch, || memory.forget()));
+                .and_then(|pipe| sail::serve(pipe, launch, || memory.forget().map(drop)));
             if let Err(e) = served {
                 eprintln!("{e:#}");
             }

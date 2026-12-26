@@ -20,8 +20,7 @@ use win::pipe::Listener;
 const PIPE: &str = r"\\.\pipe\15BADE76-0E87-422B-A75B-B2049FE5F5F5";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(300);
 const ASK: &str = "STOVEPIPE_ASK";
-const USAGE: &str =
-    "usage: stovepipe --game-id <id> [--lang <en>] [--workdir <folder>] <game exe> [game args...]";
+const USAGE: &str = "usage: stovepipe --sign-out | [--sign-in] --game-id <id> [--lang <en>] [--workdir <folder>] <game exe> [game args...]";
 
 struct Options {
     game_id: String,
@@ -31,15 +30,24 @@ struct Options {
     args: Vec<OsString>,
 }
 
-impl Options {
+enum Job {
+    Play(Options),
+    SignIn(Options),
+    SignOut,
+}
+
+impl Job {
     fn parse() -> Result<Self> {
         let mut parser = Parser::from_env();
+        let mut job: fn(Options) -> Self = Self::Play;
         let mut game_id = None;
         let mut lang = "en".to_string();
         let mut workdir = env::current_dir()?;
         let mut exe = None;
         while let Some(arg) = parser.next()? {
             match arg {
+                Arg::Long("sign-in") => job = Self::SignIn,
+                Arg::Long("sign-out") => return Ok(Self::SignOut),
                 Arg::Long("game-id") => game_id = Some(parser.value()?.string()?),
                 Arg::Long("lang") => lang = parser.value()?.string()?,
                 Arg::Long("workdir") => workdir = parser.value()?.into(),
@@ -50,41 +58,37 @@ impl Options {
                 arg => return Err(arg.unexpected().into()),
             }
         }
-        Ok(Self {
+        Ok(job(Options {
             game_id: game_id.context(USAGE)?,
             lang,
             workdir,
             exe: exe.context(USAGE)?,
             args: parser.raw_args()?.collect(),
-        })
+        }))
     }
 }
 
 fn main() -> Result<()> {
-    let options = Options::parse()?;
-    let vault = Vault::open()?;
-    let login = Login {
-        api: Api::new(vault.device()?, &options.lang)?,
-        vault,
-        game_id: options.game_id.clone(),
-    };
+    match Job::parse()? {
+        Job::Play(options) => play(&options),
+        Job::SignIn(options) => gui::report(sign_in(&options)),
+        Job::SignOut => gui::report(sign_out()),
+    }
+}
+
+fn play(options: &Options) -> Result<()> {
+    let login = login(options)?;
     let remembered = if env::var_os(ASK).is_some() {
         None
     } else {
-        login.resume().unwrap_or_else(|e| {
-            eprintln!("could not reuse the last sign in: {e:#}");
-            None
-        })
+        remembered(&login)
     };
     let info = match remembered {
         Some(info) => info,
-        None => {
-            let work = move |method, prompt: &Prompt| login.sign_in(method, prompt);
-            match gui::sign_in("Sign in to STOVE", &Method::ALL, work)? {
-                Some(info) => info,
-                None => return Ok(()),
-            }
-        }
+        None => match ask(login)? {
+            Some(info) => info,
+            None => return Ok(()),
+        },
     };
     println!("signed in");
 
@@ -96,6 +100,43 @@ fn main() -> Result<()> {
         .spawn()
         .context("could not start the game")?;
     serve(listener, info)
+}
+
+fn sign_in(options: &Options) -> Result<Option<&'static str>> {
+    let login = login(options)?;
+    if remembered(&login).is_some() {
+        return Ok(Some("Already signed in to STOVE"));
+    }
+    Ok(ask(login)?.map(|_| "Signed in to STOVE"))
+}
+
+fn sign_out() -> Result<Option<&'static str>> {
+    Ok(Some(if Vault::open()?.forget()? {
+        "Signed out of STOVE"
+    } else {
+        "Already signed out of STOVE"
+    }))
+}
+
+fn login(options: &Options) -> Result<Login> {
+    let vault = Vault::open()?;
+    Ok(Login {
+        api: Api::new(vault.device()?, &options.lang)?,
+        vault,
+        game_id: options.game_id.clone(),
+    })
+}
+
+fn remembered(login: &Login) -> Option<Value> {
+    login.resume().unwrap_or_else(|e| {
+        eprintln!("could not reuse the last sign in: {e:#}");
+        None
+    })
+}
+
+fn ask(login: Login) -> Result<Option<Value>> {
+    let work = move |method, prompt: &Prompt| login.sign_in(method, prompt);
+    gui::sign_in("Sign in to STOVE", &Method::ALL, work)
 }
 
 fn serve(listener: Listener, info: Value) -> Result<()> {

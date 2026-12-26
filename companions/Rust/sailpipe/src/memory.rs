@@ -28,7 +28,11 @@ impl Memory {
         Ok(fs::write(&self.0, channel.to_string())?)
     }
 
-    pub fn forget(&self) -> Result<()> {
-        Ok(fs::remove_file(&self.0)?)
+    pub fn forget(&self) -> Result<bool> {
+        match fs::remove_file(&self.0) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e.into()),
+        }
     }
 }

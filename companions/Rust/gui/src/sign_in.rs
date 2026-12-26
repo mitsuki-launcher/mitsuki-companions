@@ -51,7 +51,7 @@ where
         }
     };
     eframe::run_native(&title, options, Box::new(create))
-        .map_err(|e| anyhow!("could not open the sign in window: {e}"))?;
+        .map_err(|e| anyhow!("{e}").context("could not open the sign in window"))?;
     Ok(signed_in.try_recv().ok())
 }
 
